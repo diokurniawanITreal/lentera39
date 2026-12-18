@@ -1,16 +1,6 @@
-/// Konfigurasi aplikasi. Nilai rahasia/endpoint TIDAK ditulis di source code,
-/// melainkan dikirim saat build:
-///
-///   flutter run --dart-define=LENTERA_AI_URL=https://lentera-ai.example.workers.dev \
-///               --dart-define=LENTERA_CLIENT_TOKEN=token-klien
-///
-/// API key Gemini hanya ada di backend proxy (lihat folder backend/).
+/// Konfigurasi aplikasi.
 class AppConfig {
   const AppConfig._();
-
-  static const String aiEndpoint = String.fromEnvironment('LENTERA_AI_URL');
-  static const String clientToken =
-      String.fromEnvironment('LENTERA_CLIENT_TOKEN');
 
   /// Durasi splash screen (spesifikasi: 3 detik).
   static const Duration splashDuration = Duration(seconds: 3);
