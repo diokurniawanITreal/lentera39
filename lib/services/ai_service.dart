@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' show SocketException;
 
+import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:http/http.dart' as http;
 
 import '../core/app_config.dart';
@@ -28,25 +29,22 @@ abstract class AiService {
   void cancel();
 }
 
-/// Klien HTTPS ke backend proxy. API key Gemini TIDAK ada di aplikasi.
-///
-/// Kontrak:
-///   POST {endpoint}  body: {"question": "...", "language": "id"}
-///   200  -> {"answer": "..."}
-///   429  -> batas penggunaan | 5xx -> kesalahan server
+/// Klien Gemini melalui Firebase AI Logic SDK (`firebase_ai`).
 class GeminiProxyService implements AiService {
   GeminiProxyService({
-    String? endpoint,
-    String? clientToken,
     http.Client Function()? clientFactory,
     Duration? timeout,
-  })  : _endpoint = endpoint ?? AppConfig.aiEndpoint,
-        _token = clientToken ?? AppConfig.clientToken,
-        _factory = clientFactory ?? http.Client.new,
-        _timeout = timeout ?? AppConfig.aiTimeout;
+  }) : _factory = clientFactory ?? http.Client.new,
+       _timeout = timeout ?? AppConfig.aiTimeout;
 
-  final String _endpoint;
-  final String _token;
+  static const String _modelName = 'gemini-2.5-flash';
+  static const String _systemPrompt =
+      'Kamu adalah asisten suara untuk penyandang tunanetra di aplikasi LENTERA. '
+      'Jawab dalam bahasa Indonesia yang jelas, ringkas (maksimal sekitar 120 kata), '
+      'dan enak DIDENGAR. Jangan memakai markdown, tabel, daftar bernomor panjang, '
+      'emoji, tautan, atau penanda sitasi seperti [1]. '
+      'Sebutkan bila tidak yakin dan jangan mengaku selalu benar.';
+
   final http.Client Function() _factory;
   final Duration _timeout;
 
@@ -55,34 +53,27 @@ class GeminiProxyService implements AiService {
 
   @override
   Future<String> ask(String question) async {
-    final uri = Uri.tryParse(_endpoint);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      throw const AiException(AiFailure.notConfigured);
+    final trimmed = question.trim();
+    if (trimmed.isEmpty) {
+      throw const AiException(AiFailure.empty);
     }
+
     _cancelled = false;
     final client = _factory();
     _active = client;
     try {
-      final res = await client
-          .post(
-            uri,
-            headers: {
-              'Content-Type': 'application/json; charset=utf-8',
-              if (_token.isNotEmpty) 'X-Lentera-Token': _token,
-            },
-            body: jsonEncode({'question': question, 'language': 'id'}),
-          )
+      final model = FirebaseAI.googleAI().generativeModel(
+        model: _modelName,
+        systemInstruction: Content.system(_systemPrompt),
+        generationConfig: GenerationConfig(maxOutputTokens: 1024),
+        httpClient: client,
+      );
+      final response = await model
+          .generateContent([Content.text(trimmed)])
           .timeout(_timeout);
       if (_cancelled) throw const AiException(AiFailure.cancelled);
-      if (res.statusCode == 429) {
-        throw const AiException(AiFailure.rateLimited);
-      }
-      if (res.statusCode != 200) {
-        throw const AiException(AiFailure.server);
-      }
-      final json = jsonDecode(utf8.decode(res.bodyBytes));
-      final answer = json is Map<String, dynamic> ? json['answer'] : null;
-      if (answer is! String || answer.trim().isEmpty) {
+      final answer = response.text?.trim() ?? '';
+      if (answer.isEmpty) {
         throw const AiException(AiFailure.empty);
       }
       return answer;
@@ -90,6 +81,13 @@ class GeminiProxyService implements AiService {
       rethrow;
     } on TimeoutException {
       throw const AiException(AiFailure.timeout);
+    } on FirebaseAIException catch (e) {
+      if (_cancelled) throw const AiException(AiFailure.cancelled);
+      throw AiException(_mapFirebaseAiError(e));
+    } on FirebaseAISdkException {
+      throw AiException(_cancelled ? AiFailure.cancelled : AiFailure.server);
+    } on FirebaseException {
+      throw const AiException(AiFailure.notConfigured);
     } on SocketException {
       throw AiException(_cancelled ? AiFailure.cancelled : AiFailure.offline);
     } on http.ClientException {
@@ -100,6 +98,17 @@ class GeminiProxyService implements AiService {
       client.close();
       if (identical(_active, client)) _active = null;
     }
+  }
+
+  AiFailure _mapFirebaseAiError(FirebaseAIException error) {
+    return switch (error) {
+      QuotaExceeded() => AiFailure.rateLimited,
+      InvalidApiKey() ||
+      ServiceApiNotEnabled() ||
+      UnsupportedUserLocation() => AiFailure.notConfigured,
+      ServerException() => AiFailure.server,
+      _ => AiFailure.server,
+    };
   }
 
   @override

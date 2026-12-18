@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "146720685212",
+    "project_id": "lentera39-f11eb",
+    "storage_bucket": "lentera39-f11eb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:146720685212:android:493c0d9b6af6714dd0c159",
+        "android_client_info": {
+          "package_name": "com.example.lentera3"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDU8VoMVYWKgijKzi3u7RP5t9oKTaYPmGA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
