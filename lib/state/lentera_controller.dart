@@ -77,6 +77,7 @@ class LenteraController extends ChangeNotifier {
   String _lastWords = '';
   int _restarts = 0;
   bool _started = false;
+  bool _inIntro = false;
   bool _disposed = false;
   bool _wasBackgrounded = false;
   bool _micPermanentlyDenied = false;
@@ -84,18 +85,39 @@ class LenteraController extends ChangeNotifier {
 
   AppMode get mode => _mode;
   VoiceStatus get status => _status;
+  bool get isIntroActive => _inIntro;
   String get transcript => _transcript;
   String get question => _question;
   String get answer => _answer;
 
   // ---------------------------------------------------------------- publik
 
-  /// Dipanggil sekali saat Mode Dasar siap: sambutan, lalu mendengarkan.
+  /// Dipanggil sekali saat Mode Dasar siap: sambutan & panduan suara, lalu mendengarkan.
   Future<void> onHomeReady() async {
     if (_started || _disposed) return;
     _started = true;
     final e = await _begin();
-    if (!await _say(e, Msg.welcome)) return;
+    _inIntro = true;
+    notifyListeners();
+    const introQueue = [Msg.welcome, Msg.introBasic, Msg.introAi];
+    for (final line in introQueue) {
+      if (!await _say(e, line)) {
+        if (e == _epoch) _inIntro = false;
+        return;
+      }
+    }
+    if (_isStale(e)) return;
+    _inIntro = false;
+    notifyListeners();
+    await _listen(e);
+  }
+
+  /// Melewati sambutan & panduan suara awal (double tap), lalu langsung mendengarkan.
+  Future<void> skipIntro() async {
+    if (!_started || _disposed || !_inIntro) return;
+    final e = await _begin();
+    _mode = AppMode.basic;
+    notifyListeners();
     await _listen(e);
   }
 
@@ -176,6 +198,7 @@ class LenteraController extends ChangeNotifier {
   Future<int> _begin() async {
     final e = ++_epoch;
     _listenToken++;
+    _inIntro = false;
     _deadline?.cancel();
     _restartTimer?.cancel();
     _ai.cancel();

@@ -10,16 +10,32 @@ class FakeTts implements SpeechOutput {
   FakeTts(this.log);
   final List<String> log;
   final spoken = <String>[];
+  Completer<void>? pendingSpeak;
+  bool _activeSpeak = false;
 
   @override
   Future<void> speak(String text) async {
     spoken.add(text);
     log.add('tts:$text');
-    await Future<void>.delayed(Duration.zero);
+    final p = pendingSpeak;
+    if (p != null && !p.isCompleted) {
+      _activeSpeak = true;
+      try {
+        await p.future;
+      } finally {
+        _activeSpeak = false;
+      }
+    } else {
+      await Future<void>.delayed(Duration.zero);
+    }
   }
 
   @override
-  Future<void> stop() async => log.add('tts.stop');
+  Future<void> stop() async {
+    log.add('tts.stop');
+    final p = pendingSpeak;
+    if (_activeSpeak && p != null && !p.isCompleted) p.complete();
+  }
 }
 
 class FakeStt implements SpeechInput {

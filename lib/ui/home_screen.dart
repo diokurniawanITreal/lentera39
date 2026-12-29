@@ -31,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _toBasic = CustomSemanticsAction(label: 'Buka Mode Dasar');
   static const _listen = CustomSemanticsAction(label: 'Mulai mendengarkan');
   static const _stop = CustomSemanticsAction(label: 'Hentikan dan dengarkan');
+  static const _skipIntro = CustomSemanticsAction(label: 'Lewati panduan');
 
   LenteraController get c => widget.controller;
 
@@ -61,6 +62,10 @@ class _HomeScreenState extends State<HomeScreen> {
             '${c.mode == AppMode.basic ? 'Geser kiri' : 'Geser kanan'} '
             'untuk pindah mode.';
       case VoiceStatus.speaking:
+        if (c.isIntroActive) {
+          return 'Ketuk dua kali untuk melewati panduan dan langsung mendengarkan.';
+        }
+        return 'Tekan dan tahan untuk menghentikan lalu mendengarkan.';
       case VoiceStatus.processing:
         return 'Tekan dan tahan untuk menghentikan lalu mendengarkan.';
       case VoiceStatus.listening:
@@ -74,9 +79,9 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: c,
       builder: (context, _) {
         final actions = <CustomSemanticsAction, VoidCallback>{
+          if (c.isIntroActive) _skipIntro: c.skipIntro,
           if (c.mode == AppMode.basic) _toAi: () => c.switchMode(AppMode.ai),
-          if (c.mode == AppMode.ai)
-            _toBasic: () => c.switchMode(AppMode.basic),
+          if (c.mode == AppMode.ai) _toBasic: () => c.switchMode(AppMode.basic),
           if (c.status == VoiceStatus.idle) _listen: c.onTap,
           if (c.status == VoiceStatus.speaking ||
               c.status == VoiceStatus.processing)
@@ -88,14 +93,17 @@ class _HomeScreenState extends State<HomeScreen> {
             container: true,
             label: _semanticLabel(),
             hint: _semanticHint(),
-            button: c.status == VoiceStatus.idle,
-            onTap: c.status == VoiceStatus.idle ? c.onTap : null,
+            button: c.status == VoiceStatus.idle || c.isIntroActive,
+            onTap: c.isIntroActive
+                ? c.skipIntro
+                : (c.status == VoiceStatus.idle ? c.onTap : null),
             onLongPress: c.interrupt,
             customSemanticsActions: actions,
             child: ExcludeSemantics(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: c.onTap,
+                onTap: c.isIntroActive ? null : c.onTap,
+                onDoubleTap: c.isIntroActive ? c.skipIntro : null,
                 onLongPress: c.onLongPress,
                 onHorizontalDragEnd: _onDragEnd,
                 child: SafeArea(child: _Body(controller: c)),
@@ -116,12 +124,67 @@ class _Body extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final isAi = c.mode == AppMode.ai;
-    final answerLayout = isAi &&
-        c.status == VoiceStatus.speaking &&
-        c.question.isNotEmpty;
+    final answerLayout =
+        isAi && c.status == VoiceStatus.speaking && c.question.isNotEmpty;
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
 
-    if (answerLayout) return _AnswerLayout(controller: c);
-    return _VoiceLayout(controller: c, isAi: isAi);
+    final Widget modeView = answerLayout
+        ? _AnswerLayout(key: const ValueKey('answer'), controller: c)
+        : _VoiceLayout(
+            key: ValueKey(isAi ? 'voice_ai' : 'voice_basic'),
+            controller: c,
+            isAi: isAi,
+          );
+
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 340),
+        reverseDuration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.center,
+          children: [
+            ...previousChildren,
+            ?currentChild,
+          ],
+        ),
+        transitionBuilder: (child, animation) {
+          final isIncoming = child.key == ValueKey(c.mode);
+          final enteringAi = c.mode == AppMode.ai;
+          final beginDx = (isIncoming == enteringAi) ? 0.08 : -0.08;
+
+          return IgnorePointer(
+            ignoring: !isIncoming,
+            child: FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(beginDx, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey(c.mode),
+          child: AnimatedSwitcher(
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: modeView,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -131,33 +194,42 @@ class _ModeLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        isAi ? 'Mode AI' : 'Mode Dasar',
-        style: Theme.of(context).textTheme.bodyMedium,
-      );
+    isAi ? 'Mode AI' : 'Mode Dasar',
+    style: Theme.of(context).textTheme.bodyMedium,
+  );
 }
 
 /// Frame Figma: Mode Dasar (mendengarkan/memproses/berbicara) dan Mode AI
 /// (mendengarkan/memproses).
 class _VoiceLayout extends StatelessWidget {
-  const _VoiceLayout({required this.controller, required this.isAi});
+  const _VoiceLayout({super.key, required this.controller, required this.isAi});
   final LenteraController controller;
   final bool isAi;
 
   Widget _centerpiece() {
     final s = controller.status;
     if (s == VoiceStatus.processing) {
-      return SizedBox(
-        width: 200,
-        height: 200,
-        child: Center(
-          child: isAi ? const GeminiIcon(size: 52) : const LoadingShape(),
-        ),
+      return VoiceOrb(
+        status: s,
+        mode: controller.mode,
+        showBaseCircles: false,
+        child: isAi ? const GeminiIcon(size: 52) : const LoadingShape(),
       );
     }
     if (s == VoiceStatus.speaking) {
-      return const VoiceOrb(icon: Icons.volume_up, iconSize: 57);
+      return VoiceOrb(
+        icon: Icons.volume_up,
+        iconSize: 57,
+        status: s,
+        mode: controller.mode,
+      );
     }
-    return const VoiceOrb(icon: Icons.mic, iconSize: 60);
+    return VoiceOrb(
+      icon: Icons.mic,
+      iconSize: 60,
+      status: s,
+      mode: controller.mode,
+    );
   }
 
   String _line() {
@@ -195,11 +267,17 @@ class _VoiceLayout extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    Text('Apa yang sebaiknya kita fokuskan?',
-                        textAlign: TextAlign.center, style: t.titleMedium),
+                    Text(
+                      'Apa yang sebaiknya kita fokuskan?',
+                      textAlign: TextAlign.center,
+                      style: t.titleMedium,
+                    ),
                   ] else
-                    Text('Selamat Datang di Lentera',
-                        textAlign: TextAlign.center, style: t.displaySmall),
+                    Text(
+                      'Selamat Datang di Lentera',
+                      textAlign: TextAlign.center,
+                      style: t.displaySmall,
+                    ),
                   Spacer(flex: g[1]),
                   _centerpiece(),
                   Spacer(flex: g[2]),
@@ -226,7 +304,7 @@ class _VoiceLayout extends StatelessWidget {
 /// Frame Figma "hasil Mode AI": gelembung pertanyaan + jawaban yang dapat
 /// digulir.
 class _AnswerLayout extends StatelessWidget {
-  const _AnswerLayout({required this.controller});
+  const _AnswerLayout({super.key, required this.controller});
   final LenteraController controller;
 
   @override

@@ -22,12 +22,13 @@ void main() {
   tearDown(() => h.controller.dispose());
 
   group('Awal aplikasi', () {
-    test('sambutan terdengar lebih dulu, mikrofon baru aktif setelahnya',
+    test('sambutan dan panduan terdengar berurutan, mikrofon aktif setelahnya',
         () async {
       await start();
-      expect(h.tts.spoken, [Msg.welcome]);
-      expect(h.log.indexOf('tts:${Msg.welcome}'),
+      expect(h.tts.spoken, [Msg.welcome, Msg.introBasic, Msg.introAi]);
+      expect(h.log.indexOf('tts:${Msg.introAi}'),
           lessThan(h.log.indexOf('stt.start')));
+      expect(h.controller.isIntroActive, isFalse);
       expect(h.controller.status, VoiceStatus.listening);
       expect(h.controller.mode, AppMode.basic);
     });
@@ -40,11 +41,43 @@ void main() {
       expect(h.stt.startCount, 1);
     });
 
+    test('skipIntro saat sambutan membatalkan sisa panduan dan langsung listening',
+        () async {
+      h.tts.pendingSpeak = Completer<void>();
+      unawaited(h.controller.onHomeReady());
+      await settle();
+      expect(h.controller.isIntroActive, isTrue);
+      expect(h.tts.spoken, [Msg.welcome]);
+
+      // Ketuk dua kali (bahkan berulang) saat intro berlangsung.
+      unawaited(h.controller.skipIntro());
+      unawaited(h.controller.skipIntro());
+      await settle();
+
+      expect(h.controller.isIntroActive, isFalse);
+      expect(h.controller.mode, AppMode.basic);
+      expect(h.controller.status, VoiceStatus.listening);
+      expect(h.tts.spoken, [Msg.welcome]); // sisa intro dibatalkan
+      expect(h.log, contains('tts.stop'));
+      expect(h.stt.startCount, 1); // tidak ada pemanggilan listening berulang
+    });
+
+    test('skipIntro diabaikan setelah intro selesai', () async {
+      await start();
+      expect(h.controller.isIntroActive, isFalse);
+      await h.controller.skipIntro();
+      await settle();
+      expect(h.stt.startCount, 1);
+    });
+
     test('izin mikrofon ditolak: dijelaskan lewat suara, tidak mendengarkan',
         () async {
       h.stt.readiness = SttReadiness.denied;
       await start();
-      expect(h.tts.spoken, [Msg.welcome, Msg.micPermission]);
+      expect(
+        h.tts.spoken,
+        [Msg.welcome, Msg.introBasic, Msg.introAi, Msg.micPermission],
+      );
       expect(h.controller.status, VoiceStatus.idle);
       expect(h.stt.startCount, 0);
     });
@@ -119,10 +152,11 @@ void main() {
 
     test('gestur tidak valid tidak mengubah status', () async {
       await start();
+      final spokenAfterIntro = h.tts.spoken.length;
       await h.controller.onSwipeRight(); // kanan dari Mode Dasar
       await settle();
       expect(h.controller.mode, AppMode.basic);
-      expect(h.tts.spoken, [Msg.welcome]);
+      expect(h.tts.spoken.length, spokenAfterIntro);
 
       await h.controller.onSwipeLeft();
       await settle();

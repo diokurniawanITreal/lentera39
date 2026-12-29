@@ -3,6 +3,13 @@ class Msg {
   const Msg._();
 
   static const welcome = 'Selamat datang di LENTERA.';
+  static const introBasic =
+      'Saat ini Anda berada di Mode Dasar. '
+      'Ucapkan perintah suara untuk mengetahui hari dan tanggal, waktu, lokasi, atau cuaca.';
+  static const introAi =
+      'Tersedia juga Mode AI untuk bertanya dan berinteraksi bebas dengan AI. '
+      'Geser layar ke kiri atau kanan, atau ucapkan buka Mode AI dan buka Mode Dasar, '
+      'untuk berpindah mode. Ketuk dua kali layar untuk melewati panduan ini.';
   static const nowAi = 'Anda sekarang berada di Mode AI.';
   static const nowBasic = 'Anda sekarang berada di Mode Dasar.';
   static const alreadyAi = 'Anda sudah berada di Mode AI.';
