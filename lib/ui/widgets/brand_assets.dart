@@ -28,18 +28,24 @@ class LenteraWordmark extends StatelessWidget {
   }
 }
 
-/// Ikon Gemini berwarna. Aset resmi: assets/images/gemini_icon.png
-/// (ekspor dari Figma). Pengganti sementara: bintang 4 sudut bergradien.
+/// Ikon Gemini berwarna resmi.
+///
+/// Pengganti sementara (`_SparklePainter`) hanya tampil bila aset gagal dimuat.
 class GeminiIcon extends StatelessWidget {
   const GeminiIcon({super.key, this.size = 52});
   final double size;
 
+  static const assetPath =
+      'assets/images/Google Gemini Icon - Colored - 512x512 - zonalogo.com.png';
+
   @override
   Widget build(BuildContext context) {
     return Image.asset(
-      'assets/images/gemini_icon.png',
+      assetPath,
       width: size,
       height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
       excludeFromSemantics: true,
       errorBuilder: (context, error, stack) => CustomPaint(
         size: Size.square(size),
@@ -49,15 +55,20 @@ class GeminiIcon extends StatelessWidget {
   }
 }
 
-/// Wordmark "Gemini" putih. Aset resmi: assets/images/gemini_wordmark.png.
+/// Wordmark "Gemini" putih resmi.
 class GeminiWordmark extends StatelessWidget {
   const GeminiWordmark({super.key});
+
+  static const assetPath =
+      'assets/images/Google Gemini Wordmark - White - 523x128 - zonalogo.com.png';
 
   @override
   Widget build(BuildContext context) {
     return Image.asset(
-      'assets/images/gemini_wordmark.png',
+      assetPath,
       height: 38,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
       excludeFromSemantics: true,
       errorBuilder: (context, error, stack) => Text(
         'Gemini',
