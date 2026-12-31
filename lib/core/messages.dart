@@ -54,6 +54,8 @@ class Msg {
       'Layanan lokasi di perangkat sedang mati. Nyalakan lokasi, lalu coba lagi.';
   static const locFailed =
       'Lokasi Anda belum dapat ditentukan saat ini. Silakan coba lagi.';
+  static const locTimeout =
+      'Permintaan lokasi kehabisan waktu. Pastikan GPS aktif dan sinyal tersedia, lalu coba lagi.';
   static const weatherFailed =
       'Maaf, informasi cuaca belum dapat diambil saat ini. Silakan coba lagi.';
 }
